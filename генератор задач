@@ -1,0 +1,161 @@
+import tkinter as tk
+from tkinter import ttk, messagebox, simpledialog
+import json
+import os
+import random
+
+class RandomTaskGenerator:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Random Task Generator")
+        self.tasks = {
+            "Учёба": ["Прочитать статью", "Выучить 10 слов", "Решить 5 задач", "Послушать лекцию"],
+            "Спорт": ["Сделать зарядку", "Пробежать 3 км", "100 приседаний", "Йога 30 мин"],
+            "Работа": ["Проверить почту", "Составить отчёт", "Позвонить клиенту", "Провести встречу"]
+        }
+        self.history = []
+        self.load_data()
+        self.create_widgets()
+
+    def create_widgets(self):
+        # Кнопка генерации задачи
+        tk.Button(self.root, text="Сгенерировать задачу", command=self.generate_task).pack(pady=10)
+
+        # Отображение текущей задачи
+        self.current_task_label = tk.Label(self.root, text="Нажмите кнопку для генерации задачи", font=("Arial", 12), wraplength=400)
+        self.current_task_label.pack(pady=10)
+
+        # Фильтры
+        filter_frame = ttk.LabelFrame(self.root, text="Фильтр по типу")
+        filter_frame.pack(padx=10, pady=5, fill="x")
+
+        self.filter_var = tk.StringVar(value="Все")
+        filter_types = ["Все"] + list(self.tasks.keys())
+        self.filter_combo = ttk.Combobox(filter_frame, textvariable=self.filter_var, values=filter_types, state="readonly")
+        self.filter_combo.pack(padx=5, pady=5)
+        tk.Button(filter_frame, text="Применить фильтр", command=self.apply_filters).pack(pady=5)
+
+        # Список истории задач
+        history_frame = ttk.LabelFrame(self.root, text="История задач")
+        history_frame.pack(padx=10, pady=10, fill="both", expand=True)
+
+        self.history_listbox = tk.Listbox(history_frame, width=60, height=15)
+        scrollbar = ttk.Scrollbar(history_frame, orient="vertical", command=self.history_listbox.yview)
+        self.history_listbox.configure(yscrollcommand=scrollbar.set)
+
+        self.history_listbox.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        scrollbar.pack(side="right", fill="y")
+
+        # Кнопки управления
+        button_frame = tk.Frame(self.root)
+        button_frame.pack(pady=10)
+
+        tk.Button(button_frame, text="Добавить новую задачу", command=self.add_new_task).pack(side="left", padx=5)
+        tk.Button(button_frame, text="Очистить историю", command=self.clear_history).pack(side="left", padx=5)
+        tk.Button(button_frame, text="Сохранить историю", command=self.save_data).pack(side="left", padx=5)
+
+        self.update_history_display()
+
+    def generate_task(self):
+        try:
+            # Получаем отфильтрованные типы задач
+            filter_type = self.filter_var.get()
+            available_tasks = []
+
+            if filter_type == "Все":
+                for task_list in self.tasks.values():
+                    available_tasks.extend(task_list)
+            else:
+                available_tasks = self.tasks.get(filter_type, [])
+
+            if not available_tasks:
+                messagebox.showwarning("Предупреждение", "Нет доступных задач для выбранного фильтра")
+                return
+
+            # Выбираем случайную задачу
+            task = random.choice(available_tasks)
+            task_type = next(key for key, value in self.tasks.items() if task in value)
+
+            # Добавляем в историю
+            self.history.append({"task": task, "type": task_type})
+            self.save_data()
+            self.update_history_display()
+
+            # Отображаем текущую задачу
+            self.current_task_label.config(text=f"{task_type}: {task}")
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Произошла ошибка при генерации задачи: {str(e)}")
+
+    def add_new_task(self):
+        try:
+            # Диалог для выбора типа задачи
+            type_dialog = simpledialog.askstring("Тип задачи", "Выберите тип (Учёба/Спорт/Работа):")
+            if not type_dialog:
+                return
+            if type_dialog not in self.tasks:
+                messagebox.showerror("Ошибка", "Неверный тип задачи. Доступные: Учёба, Спорт, Работа")
+                return
+
+            # Диалог для ввода задачи
+            task_dialog = simpledialog.askstring("Новая задача", "Введите текст задачи:")
+            if not task_dialog or not task_dialog.strip():
+                messagebox.showerror("Ошибка", "Задача не может быть пустой")
+                return
+
+            # Добавляем новую задачу
+            self.tasks[type_dialog].append(task_dialog.strip())
+            self.save_data()
+            messagebox.showinfo("Успех", "Задача добавлена!")
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Произошла ошибка при добавлении задачи: {str(e)}")
+
+    def validate_task_input(self, task_text):
+        if not task_text or not task_text.strip():
+            messagebox.showerror("Ошибка", "Задача не может быть пустой")
+            return False
+        return True
+
+    def apply_filters(self):
+        self.update_history_display()
+
+    def update_history_display(self):
+        try:
+            self.history_listbox.delete(0, tk.END)
+
+            filter_type = self.filter_var.get()
+
+            for entry in reversed(self.history):  # Последние задачи сверху
+                if filter_type == "Все" or entry["type"] == filter_type:
+                    self.history_listbox.insert(tk.END, f"{entry['type']}: {entry['task']}")
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Ошибка отображения истории: {str(e)}")
+    def clear_history(self):
+        if messagebox.askyesno("Подтверждение", "Вы уверены, что хотите очистить всю историю?"):
+            self.history = []
+            self.save_data()
+            self.update_history_display()
+    def save_data(self):
+        try:
+            data = {
+                "tasks": self.tasks,
+                "history": self.history
+            }
+            with open("task_data.json", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=4)
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить данные: {str(e)}")
+    def load_data(self):
+        try:
+            if os.path.exists("task_data.json"):
+                with open("task_data.json", "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.tasks = data.get("tasks", self.tasks)
+                    self.history = data.get("history", [])
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Не удалось загрузить данные: {str(e)}")
+
+# Точка входа программы
+if __name__ == '__main__':
+    root = tk.Tk()
+    app = RandomTaskGenerator(root)
+    root.mainloop()
